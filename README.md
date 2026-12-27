@@ -14,7 +14,7 @@ Work happens on `development`. A pull request into `main` is what publishes. Mer
    git push -u origin development
    ```
 
-3. On `main`, add a ruleset that requires a pull request before merging. On a free GitHub plan, that rule is available when the repository is public.
+3. Import the pull-request ruleset from [`rulesets/pull-to-main.json`](rulesets/pull-to-main.json). On a free GitHub plan, rulesets are available when the repository is public.
 4. Add the Actions secrets listed in [`secrets.example`](secrets.example).
 5. Replace `site/index.html` on `development`, open a pull request into `main`, and merge it.
 
@@ -60,7 +60,20 @@ In the new repository, open **Settings → Secrets and variables → Actions** a
 
 `SFTP_USERNAME` and `SFTP_REMOTE_PATH` are required, plus either `SFTP_PRIVATE_KEY` or `SFTP_PASSWORD`. `SFTP_HOST` and `SFTP_PORT` can stay unset, and the workflow uses the placeholder defaults.
 
-The pull-request rule is also added on each new repository. This template repository does not publish a site of its own.
+## Pull to main ruleset
+
+[`rulesets/pull-to-main.json`](rulesets/pull-to-main.json) is the same **Pull to main** ruleset used on the trial repository. GitHub copies that file into each new repository. The ruleset itself is imported on the new repository.
+
+In the new repository:
+
+1. Open **Settings → Rules → Rulesets**.
+2. Choose **New ruleset → Import a ruleset**.
+3. Select `rulesets/pull-to-main.json`.
+4. Review it and click **Create**.
+
+The ruleset targets `main`. Changes reach `main` through a pull request. Required approvals stay at 0, so you can merge your own pull request. Direct pushes, force pushes, and deletion of `main` are blocked.
+
+This template repository does not publish a site of its own.
 
 Do not paste secret values into chat or commit them.
 

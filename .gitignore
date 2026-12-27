@@ -1,1 +1,6 @@
 .DS_Store
+secrets
+secrets.local
+.env
+.env.*
+!secrets.example

@@ -15,7 +15,7 @@ Work happens on `development`. A pull request into `main` is what publishes. Mer
    ```
 
 3. On `main`, add a ruleset that requires a pull request before merging. On a free GitHub plan, that rule is available when the repository is public.
-4. Add the Actions secrets below.
+4. Add the Actions secrets listed in [`secrets.example`](secrets.example).
 5. Replace `site/index.html` on `development`, open a pull request into `main`, and merge it.
 
 ## Hostinger folder
@@ -45,18 +45,22 @@ The public address is then `https://niklouch.com/projects/YOUR-FOLDER/`.
 
 ## GitHub secrets
 
+[`secrets.example`](secrets.example) lists every secret name and a placeholder value. GitHub copies that file into each new repository. The real values are added on the new repository.
+
 In the new repository, open **Settings → Secrets and variables → Actions** and add:
 
-| Secret | Value |
+| Secret | Placeholder in `secrets.example` |
 | --- | --- |
-| `SFTP_USERNAME` | Hostinger SSH username |
-| `SFTP_REMOTE_PATH` | Full path ending in `public_html/projects/YOUR-FOLDER` |
-| `SFTP_PRIVATE_KEY` | Deploy private key, including the BEGIN/END lines |
-| `SFTP_PASSWORD` | Only if you are not using a key. The SSH password from SSH Access |
-| `SFTP_HOST` | Optional. Defaults to `ftp.niklouch.com` |
-| `SFTP_PORT` | Optional. Defaults to `65002` |
+| `SFTP_USERNAME` | `YOUR_HOSTINGER_SSH_USERNAME` |
+| `SFTP_REMOTE_PATH` | `domains/niklouch.com/public_html/projects/YOUR-FOLDER` |
+| `SFTP_PRIVATE_KEY` | `PASTE_THE_DEPLOY_PRIVATE_KEY_INCLUDING_BEGIN_AND_END_LINES` |
+| `SFTP_PASSWORD` | `ONLY_IF_YOU_ARE_NOT_USING_A_KEY` |
+| `SFTP_HOST` | `ftp.niklouch.com` |
+| `SFTP_PORT` | `65002` |
 
-Secrets and the pull-request rule are not copied from the template. Add them on each new repository. This template repository does not publish a site of its own.
+`SFTP_USERNAME` and `SFTP_REMOTE_PATH` are required, plus either `SFTP_PRIVATE_KEY` or `SFTP_PASSWORD`. `SFTP_HOST` and `SFTP_PORT` can stay unset, and the workflow uses the placeholder defaults.
+
+The pull-request rule is also added on each new repository. This template repository does not publish a site of its own.
 
 Do not paste secret values into chat or commit them.
 

@@ -1,0 +1,134 @@
+name: Deploy to niklouch.com
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-niklouch-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # The template repository itself is not a site, so it does not publish.
+    if: github.event.repository.name != 'niklouch-site-template'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Deploy site over SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.SFTP_PORT }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_PRIVATE_KEY: ${{ secrets.SFTP_PRIVATE_KEY }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
+        run: |
+          set -euo pipefail
+
+          missing=0
+          for name in SFTP_USERNAME SFTP_REMOTE_PATH; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Add the GitHub Actions secret $name before deploying."
+              missing=1
+            fi
+          done
+          if [ -z "${SFTP_PRIVATE_KEY}" ] && [ -z "${SFTP_PASSWORD}" ]; then
+            echo "::error::Add SFTP_PRIVATE_KEY or SFTP_PASSWORD before deploying."
+            missing=1
+          fi
+          if [ ! -f site/index.html ]; then
+            echo "::error::site/index.html is missing, so there is nothing to publish."
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+          HOST="${SFTP_HOST:-ftp.niklouch.com}"
+          PORT="${SFTP_PORT:-65002}"
+          REMOTE_PATH="${SFTP_REMOTE_PATH%/}"
+
+          case "$REMOTE_PATH" in
+            *..*|*//*|~*)
+              echo "::error::SFTP_REMOTE_PATH must be a plain folder path."
+              exit 1
+              ;;
+          esac
+
+          if [[ ! "$REMOTE_PATH" =~ (^|/)public_html/projects/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::SFTP_REMOTE_PATH must be one folder under public_html/projects."
+            exit 1
+          fi
+
+          EXPECTED_ED25519="SHA256:3Q38Ua/vR7apmmcPFNAM8heCOC8gkbk5ksdQDCbSD3M"
+          EXPECTED_ECDSA="SHA256:6xfEgxr6v3pAdUbL4A8rIOI3DTjrz3IK03cfAU1j900"
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          ssh-keyscan -p "$PORT" -T 15 "$HOST" > "$HOME/.ssh/known_hosts.scan"
+          if [ ! -s "$HOME/.ssh/known_hosts.scan" ]; then
+            echo "::error::Could not read the SSH host key from $HOST:$PORT."
+            exit 1
+          fi
+
+          matched=0
+          while read -r fingerprint; do
+            case "$fingerprint" in
+              *"$EXPECTED_ED25519"*|*"$EXPECTED_ECDSA"*)
+                matched=1
+                ;;
+            esac
+          done < <(ssh-keygen -lf "$HOME/.ssh/known_hosts.scan")
+
+          if [ "$matched" -ne 1 ]; then
+            echo "::error::Host key for $HOST:$PORT does not match the pinned Hostinger fingerprints."
+            ssh-keygen -lf "$HOME/.ssh/known_hosts.scan" || true
+            exit 1
+          fi
+          mv "$HOME/.ssh/known_hosts.scan" "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+          SSH_OPTS=(
+            -p "$PORT"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+          )
+
+          if [ -n "${SFTP_PRIVATE_KEY}" ]; then
+            printf '%s\n' "$SFTP_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+            chmod 600 "$HOME/.ssh/deploy_key"
+            SSH_OPTS+=( -i "$HOME/.ssh/deploy_key" )
+            SSH_BASE=(ssh "${SSH_OPTS[@]}")
+            RSYNC_RSH="ssh ${SSH_OPTS[*]}"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+            export SSHPASS="$SFTP_PASSWORD"
+            SSH_OPTS+=(
+              -o PreferredAuthentications=password
+              -o PubkeyAuthentication=no
+            )
+            SSH_BASE=(sshpass -e ssh "${SSH_OPTS[@]}")
+            RSYNC_RSH="sshpass -e ssh ${SSH_OPTS[*]}"
+          fi
+
+          if ! "${SSH_BASE[@]}" "$SFTP_USERNAME@$HOST" "mkdir -p $(printf '%q' "$REMOTE_PATH")"; then
+            echo "::error::Hostinger rejected the SSH login. Use the username and password from SSH Access, and confirm SSH is enabled."
+            exit 1
+          fi
+
+          rsync -az --delete \
+            --exclude '.DS_Store' \
+            -e "$RSYNC_RSH" \
+            site/ \
+            "$SFTP_USERNAME@$HOST:$REMOTE_PATH/"
+
+          echo "Deployed site/ to $REMOTE_PATH on $HOST"
